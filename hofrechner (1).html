@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hofrechner – 90 ha Modellbetrieb</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 13px; background: #f6f2eb; }
+
+header {
+  background: linear-gradient(135deg, #1a3a10, #2a5820, #1a3050);
+  color: white; padding: 12px 20px;
+  display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+}
+header h1 { font-family: Georgia, serif; font-size: 1.25rem; }
+header p  { font-size: 0.7rem; opacity: 0.75; font-style: italic; }
+
+.app { display: grid; grid-template-columns: 275px 1fr; min-height: calc(100vh - 48px); }
+
+/* ── SIDEBAR ── */
+.sidebar {
+  background: white; border-right: 2px solid #d8cfc0;
+  padding: 12px; overflow-y: auto;
+}
+.sec {
+  font-weight: 700; color: #1a5a28; font-size: 0.85rem;
+  border-bottom: 2px solid #e0f0e0; padding-bottom: 3px;
+  margin-bottom: 7px; margin-top: 12px;
+}
+.sec:first-child { margin-top: 0; }
+
+.ctrl {
+  background: #f6f2eb; border-radius: 5px; padding: 6px 9px;
+  margin-bottom: 4px; border: 1px solid #d8cfc0;
+}
+.ctrl.disabled { opacity: 0.45; }
+.ctrl-row { display: flex; justify-content: space-between; margin-bottom: 2px; }
+.ctrl-row span { font-weight: 600; font-size: 0.76rem; }
+.ctrl-row code {
+  background: #2a2218; color: #fff; border-radius: 3px;
+  padding: 0 5px; font-size: 0.7rem;
+}
+.ctrl-sub { font-size: 0.63rem; color: #999; margin-bottom: 3px; }
+input[type=range] { width: 100%; accent-color: #2a7a38; cursor: pointer; }
+input[type=range]:disabled { cursor: not-allowed; }
+
+.chk-label {
+  display: flex; align-items: center; gap: 7px;
+  padding: 4px 7px; border-radius: 5px; cursor: pointer;
+  margin-bottom: 3px; border: 1px solid #d8cfc0;
+  background: #f6f2eb; font-size: 0.78rem; font-weight: 600;
+}
+.chk-label.on { background: #e8f5ea; }
+input[type=checkbox] { accent-color: #2a7a38; width: 14px; height: 14px; }
+
+.verbote {
+  background: #ffeaea; border: 1px solid #e0a0a0; border-radius: 5px;
+  padding: 7px 9px; font-size: 0.68rem; color: #c02020;
+  line-height: 1.75; margin-top: 5px;
+}
+.reset-btn {
+  width: 100%; padding: 7px; background: #7a4a20; color: white;
+  border: none; border-radius: 5px; cursor: pointer;
+  font-size: 0.8rem; font-weight: 600; margin-top: 10px;
+}
+.reset-btn:hover { background: #5a3010; }
+
+.dbg-toggle {
+  text-align: center; margin-top: 6px;
+  font-size: 0.65rem; color: #bbb; cursor: pointer; text-decoration: underline;
+}
+.dbg {
+  background: #f0f0f0; border-radius: 5px; padding: 8px;
+  font-size: 0.65rem; font-family: monospace; line-height: 1.9;
+  margin-top: 4px; color: #444; display: none;
+}
+.dbg.on { display: block; }
+
+/* ── MAIN ── */
+.main { padding: 11px 15px; display: flex; flex-direction: column; gap: 9px; }
+
+/* KPIs */
+.kpi-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.kpi {
+  flex: 1; min-width: 85px; border-radius: 7px; padding: 7px 5px;
+  text-align: center; border: 2px solid #ccc; transition: all 0.3s;
+}
+.kpi.gut  { background: #eaf5ec; border-color: #2a7a38; }
+.kpi.warn { background: #fff8e0; border-color: #a07018; }
+.kpi.bad  { background: #ffeaea; border-color: #c02020; }
+.kpi-val  { font-family: Georgia, serif; font-size: 1.35rem; font-weight: 700; line-height: 1.1; }
+.kpi.gut  .kpi-val { color: #2a7a38; }
+.kpi.warn .kpi-val { color: #a07018; }
+.kpi.bad  .kpi-val { color: #c02020; }
+.kpi-unit { font-size: 0.62rem; color: #888; }
+.kpi-lbl  { font-size: 0.68rem; font-weight: 600; margin-top: 1px; }
+
+/* Alarm */
+.alarm {
+  background: #c02020; color: white; border-radius: 6px;
+  padding: 8px 12px; font-weight: 700; font-size: 0.85rem;
+  display: none;
+}
+.alarm.on { display: block; animation: pulse 1.5s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.75} }
+
+/* Tabs */
+.tabs { display: flex; gap: 2px; border-bottom: 2px solid #d8cfc0; }
+.tab {
+  padding: 4px 12px; cursor: pointer; border-radius: 4px 4px 0 0;
+  font-size: 0.76rem; font-weight: 600; color: #999;
+  border: 1px solid transparent; border-bottom: none;
+}
+.tab.on {
+  background: white; color: #1a5a28;
+  border-color: #d8cfc0; border-bottom: 2px solid white; margin-bottom: -2px;
+}
+.tab-content { display: none; }
+.tab-content.on {
+  display: block; background: white;
+  border: 1px solid #d8cfc0; border-top: none;
+  border-radius: 0 5px 5px 5px; padding: 13px;
+}
+
+/* Charts (SVG) */
+.chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.chart-info {
+  margin-top: 8px; padding: 8px; background: #f6f2eb;
+  border-radius: 5px; font-size: 0.7rem; color: #666;
+}
+
+/* Bilanz */
+.nak-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 6px; margin-bottom: 11px; }
+.nak {
+  border-radius: 5px; padding: 6px 7px; text-align: center; border: 2px solid;
+}
+.nak-val { font-family: Georgia,serif; font-size: 1.15rem; font-weight: 700; }
+.nak-unit{ font-size: 0.62rem; color: #888; }
+.nak-name{ font-size: 0.68rem; font-weight: 600; }
+.bar-row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.bar-lbl { width: 40px; font-weight: 600; font-size: 0.73rem; }
+.bar-wrap { flex: 1; height: 13px; background: #eee; border-radius: 6px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 6px; transition: width 0.4s; }
+.bar-val  { width: 48px; text-align: right; font-family: monospace; font-size: 0.73rem; }
+.bilanz-info {
+  margin-top: 9px; padding: 8px; background: #f6f2eb; border-radius: 5px;
+  font-size: 0.69rem; color: #666; line-height: 1.7;
+}
+
+/* Regal */
+.regal {
+  display: flex; flex-wrap: wrap; gap: 9px; align-items: flex-end;
+  padding: 11px; background: #f0e8d8; border-radius: 5px;
+  border-top: 7px solid #8b6030; min-height: 75px;
+}
+.packung { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.pack-ico { font-size: 1.6rem; }
+.pack-cnt {
+  background: white; border-radius: 9px; padding: 0 5px;
+  font-size: 0.62rem; font-weight: 700; border: 1px solid #d8cfc0;
+}
+.pack-lbl { font-size: 0.58rem; color: #888; text-align: center; max-width: 55px; }
+.regal-info {
+  margin-top: 7px; padding: 7px; background: #ffeaea;
+  border-radius: 5px; font-size: 0.69rem; color: #c02020; display: none;
+}
+.regal-info.on { display: block; }
+
+footer {
+  font-size: 0.57rem; color: #bbb; line-height: 1.8; padding: 6px 0;
+}
+
+.flaechenwarnung { text-align: right; font-size: 0.7rem; font-weight: 700; margin-bottom: 5px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🌾 Hofrechner – 90 ha Modellbetrieb</h1>
+  <p>10-Jahres-Simulation · Nährstoffbilanz · Ernährungskapazität</p>
+</header>
+
+<div class="app">
+
+<!-- ══ SIDEBAR ══ -->
+<aside class="sidebar">
+
+  <div class="sec">⚙️ Betriebsmodus</div>
+  <label class="chk-label" id="lbl-vegan">
+    <input type="checkbox" id="cb-vegan"> 🌱 Biozyklisch-Vegan
+  </label>
+  <label class="chk-label" id="lbl-oeko">
+    <input type="checkbox" id="cb-oeko"> 🔵 Bio-Zertifizierung
+  </label>
+
+  <div class="sec">🐄 Tierhaltung</div>
+  <div class="ctrl" id="ctrl-kuehe">
+    <div class="ctrl-row"><span>Milchkühe</span><code id="v-kuehe">25</code></div>
+    <div class="ctrl-sub">inkl. Nachzucht ≈ 2× GVE gesamt</div>
+    <input type="range" id="s-kuehe" min="0" max="40" step="5" value="25">
+  </div>
+  <div class="ctrl">
+    <div class="ctrl-row"><span>Milchleistung</span><code id="v-milch">8000 kg/Kuh</code></div>
+    <div class="ctrl-sub">DE-Ø 2023: ~9.200 kg/Kuh</div>
+    <input type="range" id="s-milch" min="5000" max="12000" step="500" value="8000">
+  </div>
+
+  <div class="sec">🌱 Fruchtfolge (60 ha Acker)</div>
+  <div id="kulturen-wrap"></div>
+  <div class="flaechenwarnung" id="flaechen-warn"></div>
+
+  <div class="sec">♻️ Düngung</div>
+  <div class="ctrl" id="ctrl-minN">
+    <div class="ctrl-row"><span>Mineraldünger N</span><code id="v-minN">80 kg/ha</code></div>
+    <div class="ctrl-sub">DüV-Grenze 170 kg/ha · gesperrt bei Öko/Vegan</div>
+    <input type="range" id="s-minN" min="0" max="170" step="10" value="80">
+  </div>
+  <div class="ctrl">
+    <div class="ctrl-row"><span>Gülle auf Grünland</span><code id="v-glg">100%</code></div>
+    <div class="ctrl-sub">0% = Grünland bekommt keine Gülle (Raubbau!)</div>
+    <input type="range" id="s-glg" min="0" max="100" step="10" value="100">
+  </div>
+  <div class="ctrl">
+    <div class="ctrl-row"><span>Biomüll-Zukauf</span><code id="v-bio">0 t/J</code></div>
+    <div class="ctrl-sub">Bedarf ~400 t/J · in der Region verfügbar: ~15 t</div>
+    <input type="range" id="s-bio" min="0" max="400" step="10" value="0">
+  </div>
+
+  <div class="verbote" id="verbote-box" style="display:none">
+    <strong>🚫 Verbote biozyklisch-vegan:</strong><br>
+    ❌ Gülle / Mist &nbsp;❌ Hornmehl / Blutmehl<br>
+    ❌ Mineralischer N-Dünger &nbsp;❌ Klärschlamm<br>
+    ❌ Zuckerrüben (Richtlinie)<br>
+    ✓ Patentkali · Rohphosphat · Kalk (Zukauf)<br>
+    <em style="font-size:0.61rem">Förderkreis Biozyklisch-Veganer Anbau e.V.</em>
+  </div>
+
+  <button class="reset-btn" onclick="resetAll()">↺ Ausgangsbetrieb</button>
+
+  <div class="dbg-toggle" onclick="toggleDbg()">▼ Debug-Werte zeigen</div>
+  <div class="dbg" id="dbg-box"></div>
+
+</aside>
+
+<!-- ══ MAIN ══ -->
+<main class="main">
+
+  <div class="kpi-row" id="kpi-row">
+    <div class="kpi" id="kpi-pers"><div class="kpi-val" id="kv-pers">–</div><div class="kpi-unit">Personen / Jahr</div><div class="kpi-lbl">Ernährte Personen</div></div>
+    <div class="kpi" id="kpi-prot"><div class="kpi-val" id="kv-prot">–</div><div class="kpi-unit">t Protein/Jahr</div><div class="kpi-lbl">Protein Verkauf</div></div>
+    <div class="kpi" id="kpi-bN">  <div class="kpi-val" id="kv-bN">–</div>  <div class="kpi-unit">kg N/ha·J</div>      <div class="kpi-lbl">N-Bilanz</div></div>
+    <div class="kpi" id="kpi-bP">  <div class="kpi-val" id="kv-bP">–</div>  <div class="kpi-unit">kg P₂O₅/ha·J</div>  <div class="kpi-lbl">P-Bilanz</div></div>
+    <div class="kpi" id="kpi-hum"> <div class="kpi-val" id="kv-hum">–</div>  <div class="kpi-unit">Humus-C/ha·J</div>  <div class="kpi-lbl">Humusbilanz</div></div>
+  </div>
+
+  <div class="alarm" id="alarm">⚠️ RAUBBAU-ALARM: Nährstoffbilanz negativ – Ertrag bricht ab Jahr <span id="alarm-j">?</span> ein!</div>
+
+  <div>
+    <div class="tabs">
+      <div class="tab on"  onclick="showTab('t-v')" id="tab-v">📈 Verlauf</div>
+      <div class="tab"     onclick="showTab('t-b')" id="tab-b">⚗️ Bilanz</div>
+      <div class="tab"     onclick="showTab('t-r')" id="tab-r">🛒 Regal</div>
+    </div>
+
+    <!-- Tab Verlauf -->
+    <div class="tab-content on" id="t-v">
+      <div style="font-family:Georgia,serif;font-size:0.9rem;font-weight:700;margin-bottom:9px">Ernährungskapazität &amp; Ertragsentwicklung über 10 Jahre</div>
+      <div class="chart-grid">
+        <svg id="chart-pers" viewBox="0 0 260 100" style="width:100%"></svg>
+        <svg id="chart-fak"  viewBox="0 0 260 100" style="width:100%"></svg>
+      </div>
+      <div class="chart-info" id="chart-info"></div>
+    </div>
+
+    <!-- Tab Bilanz -->
+    <div class="tab-content" id="t-b">
+      <div style="font-family:Georgia,serif;font-size:0.9rem;font-weight:700;margin-bottom:9px">Nährstoffbilanz (Zufuhr minus Entzug, kg/ha·Jahr)</div>
+      <div class="nak-grid" id="nak-grid"></div>
+      <div id="bar-wrap"></div>
+      <div class="bilanz-info">
+        <strong>Negative Bilanz = Raubbau am Bodenspeicher.</strong><br>
+        P-Raubbau → Leguminosen-Versagen (P nötig für Knöllchenbakt.).<br>
+        K-Raubbau → Grünlanddegradation. N-Raubbau → mehr Futtergetreide, weniger Brotqualität.
+      </div>
+    </div>
+
+    <!-- Tab Regal -->
+    <div class="tab-content" id="t-r">
+      <div style="font-family:Georgia,serif;font-size:0.9rem;font-weight:700;margin-bottom:8px">🛒 Supermarktregal – was kommt vom Hof? (pro Jahr)</div>
+      <div class="regal" id="regal"></div>
+      <div class="regal-info" id="regal-vegan-info">
+        ⚠️ Kein Leder, keine Gelatine, kein Heimtierfutter aus diesem Betrieb.
+        B12, Kunstleder und Soja-Heimtierfutter kommen von anderswo – nicht in der Hofbilanz.
+      </div>
+      <div style="margin-top:7px;font-size:0.67rem;color:#aaa">
+        Packungsgrößen: Mehl 1 kg · Rapsöl 1 L · Milch 1 L · Butter 250 g · Fleisch 500 g · Zucker 1 kg · Hülsenfrüchte 500 g · Haferflocken 500 g
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    Quellen: KTBL · DüngeVO Anhang 1 · LSV SH/NDS · DGE/WHO/FAO DIAAS · BLE/BEE · MRI 2024 ·
+    Förderkreis Biozyklisch-Veganer Anbau e.V. · UBA/Destatis Biomüll 2023 ·
+    Vion/LKV Schlachtkörper · Südzucker/Nordzucker Carbokalk · UFOP RES ·
+    Ausgewogenheitsfaktor 0.55 (Verarbeitungs-/Distributionsverluste; ein Betrieb deckt nicht alle Lebensmittelgruppen)
+  </footer>
+
+</main>
+</div><!-- .app -->
+
+<script>
+// ══════════════════════════════════════════════════════
+// DATENBANK
+// ══════════════════════════════════════════════════════
+const KUL = {
+  weizen: {n:"Winterweizen", ico:"🌾", max:30, eoek:55, ekon:72,
+           eN:2.8, eP:0.85, eK:0.60, eS:0.20,
+           fut:0.25, hum:-100, pro:0.115, prod:"mehl", vok:true},
+  raps:   {n:"Raps",         ico:"🌼", max:20, eoek:30, ekon:38,
+           eN:3.5, eP:1.30, eK:1.00, eS:0.50,
+           // 58% Rapssaat = RES → Stall, nur 42% = Öl für Menschen
+           fut:0.58, hum:-80,  pro:0,     prod:"oel",    vok:true},
+  rueben: {n:"Zuckerrüben",  ico:"🫚", max:15, eoek:550,ekon:750,
+           eN:1.8, eP:0.55, eK:2.20, eS:0.15,
+           fut:0.00, hum:-120, pro:0,     prod:"zucker", vok:false},
+  legu:   {n:"Leguminosen",  ico:"🫘", max:20, eoek:28,  ekon:35,
+           eN:4.5, eP:1.00, eK:1.20, eS:0.25,
+           fut:0.30, hum:200,  pro:0.22,  prod:"erbsen", vok:true, nfix:150},
+  hafer:  {n:"Hafer",        ico:"🌿", max:15, eoek:42,  ekon:55,
+           eN:2.2, eP:0.75, eK:0.80, eS:0.18,
+           fut:0.20, hum:-60,  pro:0.13,  prod:"hafer",  vok:true},
+};
+
+const PACK = {
+  mehl:    {ico:"🥖", l:"Mehl 1 kg",         kg:1},
+  oel:     {ico:"🫙", l:"Rapsöl 1 L",         kg:0.9},
+  milch:   {ico:"🥛", l:"Milch 1 L",          kg:1.03},
+  butter:  {ico:"🧈", l:"Butter 250 g",       kg:0.25},
+  fleisch: {ico:"🥩", l:"Fleisch 500 g",      kg:0.5},
+  zucker:  {ico:"🍬", l:"Zucker 1 kg",        kg:1},
+  erbsen:  {ico:"🫘", l:"Hülsenfrüchte 500 g",kg:0.5},
+  hafer:   {ico:"🥣", l:"Haferflocken 500 g", kg:0.5},
+  leder:   {ico:"👞", l:"Leder (Paar)",       kg:0},
+  b12:     {ico:"💊", l:"B12-Jahrespack",     kg:0},
+};
+
+// Kaloriendichte (kcal/kg) der Marktprodukte
+const KCAL = {mehl:3400, oel:8800, zucker:3960, erbsen:3400, hafer:3600};
+
+const DEF = {
+  kuehe:25, milch:8000, minN:80, glg:100, bio:0,
+  vegan:false, oeko:false,
+  kul:{weizen:20, raps:15, rueben:10, legu:10, hafer:5},
+};
+
+let ST = JSON.parse(JSON.stringify(DEF)); // aktueller State (deep copy)
+
+// ══════════════════════════════════════════════════════
+// BERECHNUNG
+// ══════════════════════════════════════════════════════
+function calc() {
+  const AH=60, GH=30, GVE=ST.kuehe*2;
+
+  // Fruchtfolge auf 60 ha normalisieren
+  let kh = {...ST.kul};
+  if(ST.vegan) kh.rueben = 0;
+  const tot = Object.values(kh).reduce((a,b)=>a+b,0) || 1;
+  const sc = AH/tot;
+  Object.keys(kh).forEach(k => kh[k] *= sc);
+
+  // ── Gülle/Mist (KTBL) ──
+  const gm3=GVE*22, mt=GVE*8;
+  const gN=(gm3*4.0+mt*6.0)*0.8; // 20% NH₃-Verlust
+  const gP= gm3*1.6+mt*3.5;
+  const gK= gm3*4.5+mt*8.0;
+  const gS= gm3*0.4+mt*0.5;
+
+  // Anteil Gülle auf Acker vs Grünland
+  const glAnt=(ST.glg/100)*GH/(AH+GH), akAnt=1-glAnt;
+  const gNh=gN*akAnt/AH, gPh=gP*akAnt/AH, gKh=gK*akAnt/AH, gSh=gS*akAnt/AH;
+
+  // ── Mineralischer N-Dünger ──
+  const mN = (ST.vegan||ST.oeko) ? 0 : Math.min(ST.minN,170);
+
+  // ── N-Fixierung Leguminosen ──
+  const nfix = (kh.legu/AH)*150;
+
+  // ── Carbokalk (aus Zuckerfabrik) ──
+  let ckP=0, ckS=0;
+  if(!ST.vegan && kh.rueben>0) {
+    const a=kh.rueben/AH; ckP=a*14; ckS=a*2.3;
+  }
+
+  // ── Biomüll-Kompost (50% Rotteverlust) ──
+  const bm=ST.bio*0.5;
+  const bmN=bm*6/AH, bmP=bm*2.5/AH, bmK=bm*8/AH, bmS=bm*0.8/AH;
+
+  // ── Erträge & Entzüge ──
+  let eN=0,eP=0,eK=0,eS=0,hum=0;
+  let protKg=0, kcalGes=0, men={};
+
+  Object.keys(kh).forEach(k => {
+    const K=KUL[k], ha=kh[k];
+    if(!K||!ha||ha<0.5) return;
+    const antHa=ha/AH;
+    const er=ST.oeko ? K.eoek : K.ekon;
+
+    // Entzüge in kg/ha
+    eN+=K.eN*er*antHa; eP+=K.eP*er*antHa;
+    eK+=K.eK*er*antHa; eS+=K.eS*er*antHa;
+    hum+=K.hum*antHa;
+
+    // Marktware in kg gesamt (für Menschen)
+    const mkKg=(1-K.fut)*er*ha*100;
+    if(K.pro>0) protKg+=mkKg*K.pro;       // kg Protein
+    if(K.prod)  men[K.prod]=(men[K.prod]||0)+mkKg;
+    if(KCAL[K.prod]) kcalGes+=mkKg*KCAL[K.prod];
+  });
+
+  // ── Tierische Produkte ──
+  if(!ST.vegan && ST.kuehe>0) {
+    const mL=ST.kuehe*ST.milch;
+    men.milch  = mL;
+    men.butter = mL*0.04;
+    men.fleisch= ST.kuehe*0.25*280;
+    men.leder  = Math.round(ST.kuehe*0.25);
+    protKg  += mL*1.03*0.034 + men.fleisch*0.20;
+    kcalGes += mL*640*1.03 + men.butter*7400 + men.fleisch*2500;
+  } else if(ST.vegan) {
+    men.b12=1;
+  }
+
+  // ── Bilanzen (kg/ha·J) ──
+  const bN=Math.round(gNh+mN+nfix+bmN-eN);
+  const bP=Math.round(gPh+ckP+bmP-eP);
+  const bK=Math.round(gKh+bmK-eK);
+  const bS=parseFloat((gSh+ckS+bmS-eS).toFixed(1));
+  const hK=Math.round(hum+GVE*0.8+(kh.legu||0)*3);
+
+  // ── Ernährte Personen ──
+  // Bedarf: 20 kg Protein/Person/Jahr (DGE: 55g/Tag)
+  //         803.000 kcal/Person/Jahr (2.200 kcal/Tag)
+  // Faktor 0.55: Verarbeitungs-/Distributionsverluste,
+  //              Vollversorgung braucht mehr als einen Betrieb
+  const F=0.55;
+  const persP=Math.round((protKg/20)*F);
+  const persK=Math.round((kcalGes/803000)*F);
+  const pers=Math.min(persP,persK);
+
+  // ── 10-Jahres-Verlauf ──
+  let fak=1.0;
+  const vl=[];
+  for(let i=0;i<10;i++){
+    vl.push({y:i+1, p:Math.round(pers*fak), f:parseFloat(fak.toFixed(3))});
+    if(i>0){ // ab Jahr 2 Degradation
+      if(bP<-8)  fak=Math.max(0.3,fak-0.045);
+      if(bK<-12) fak=Math.max(0.3,fak-0.030);
+      if(bN<-15) fak=Math.max(0.3,fak-0.050);
+    }
+  }
+  const rj=vl.findIndex(v=>v.f<0.97)+1;
+
+  return {
+    bN,bP,bK,bS,hK,pers,
+    protT:parseFloat((protKg/1000).toFixed(1)),
+    vl, men, rj:rj>0?rj:null,
+    _persP:persP, _persK:persK,
+    _protKg:Math.round(protKg), _kcalMio:Math.round(kcalGes/1e6),
+  };
+}
+
+// ══════════════════════════════════════════════════════
+// AMPELFARBEN
+// ══════════════════════════════════════════════════════
+function ampel(v,g,w)   { return v>=g?"#2a7a38":v>=w?"#a07018":"#c02020"; }
+function ampelBg(v,g,w) { return v>=g?"#eaf5ec":v>=w?"#fff8e0":"#ffeaea"; }
+function kpiClass(v,g,w){ return v>=g?"gut":v>=w?"warn":"bad"; }
+
+// ══════════════════════════════════════════════════════
+// SVG BALKENDIAGRAMM
+// ══════════════════════════════════════════════════════
+function drawBars(svgId, data, maxVal, colorFn, title) {
+  const svg=document.getElementById(svgId);
+  let html="";
+  const n=data.length;
+  for(let i=0;i<n;i++){
+    const x=20+i*22;
+    const h=Math.max(2,(data[i]/Math.max(maxVal,1))*70);
+    const c=colorFn(data[i],i);
+    html+=`<rect x="${x}" y="${85-h}" width="16" height="${h}" fill="${c}" rx="2"/>`;
+    html+=`<text x="${x+8}" y="98" font-size="7" text-anchor="middle" fill="#999">J${i+1}</text>`;
+  }
+  // Erster und letzter Wert
+  const hF=Math.max(2,(data[0]/Math.max(maxVal,1))*70);
+  const hL=Math.max(2,(data[n-1]/Math.max(maxVal,1))*70);
+  html+=`<text x="28"  y="${85-hF-3}" font-size="7" fill="#555">${data[0]}</text>`;
+  html+=`<text x="238" y="${85-hL-3}" font-size="7" text-anchor="end" fill="#555">${data[n-1]}</text>`;
+  html+=`<text x="130" y="10" font-size="9" text-anchor="middle" font-weight="bold" fill="#444">${title}</text>`;
+  svg.innerHTML=html;
+}
+
+// ══════════════════════════════════════════════════════
+// UI AUFBAUEN
+// ══════════════════════════════════════════════════════
+function buildKulturenSidebar() {
+  const wrap=document.getElementById("kulturen-wrap");
+  wrap.innerHTML="";
+  Object.keys(KUL).forEach(k=>{
+    const K=KUL[k];
+    const ha=ST.kul[k]||0;
+    const dis=ST.vegan&&!K.vok;
+    const div=document.createElement("div");
+    div.className="ctrl"+(dis?" disabled":"");
+    div.innerHTML=`
+      <div class="ctrl-row">
+        <span>${K.ico} ${K.n}</span>
+        <code id="vk-${k}">${Math.round(ha)} ha</code>
+      </div>
+      <div class="ctrl-sub">N-Entzug ${K.eN} kg/dt · ~${K.eoek} dt/ha (Öko)${dis?" · ❌ vegan verboten":""}</div>
+      <input type="range" id="sk-${k}" min="0" max="${K.max}" step="5" value="${ha}"
+             ${dis?"disabled":""} style="accent-color:${dis?"#c02020":"#2a7a38"}">
+    `;
+    wrap.appendChild(div);
+    document.getElementById("sk-"+k).addEventListener("input",e=>{
+      ST.kul[k]=parseInt(e.target.value);
+      document.getElementById("vk-"+k).textContent=e.target.value+" ha";
+      updateAll();
+    });
+  });
+}
+
+// ══════════════════════════════════════════════════════
+// UPDATE ALLES
+// ══════════════════════════════════════════════════════
+function updateAll() {
+  const r=calc();
+
+  // ── KPIs ──
+  setKPI("pers", r.pers,  100,50);
+  setKPI("prot", r.protT, 5,2);
+  setKPI("bN",   r.bN,   -5,-20);
+  setKPI("bP",   r.bP,   -2,-8);
+  setKPI("hum",  r.hK,    0,-200);
+
+  // ── Alarm ──
+  const alarm=document.getElementById("alarm");
+  if(r.rj){ alarm.classList.add("on"); document.getElementById("alarm-j").textContent=r.rj; }
+  else      alarm.classList.remove("on");
+
+  // ── Charts ──
+  const maxP=Math.max(...r.vl.map(v=>v.p),1);
+  drawBars("chart-pers", r.vl.map(v=>v.p), maxP,
+    ()=>"#2a7a38", "Ernährte Personen / Jahr");
+  drawBars("chart-fak",  r.vl.map(v=>Math.round(v.f*100)), 100,
+    v=>v>94?"#2a7a38":v>69?"#a07018":"#c02020", "Ertragsfaktor in %");
+
+  document.getElementById("chart-info").innerHTML=
+    `<strong>Jahr 1:</strong> ${r.vl[0].p} Pers. &nbsp;·&nbsp;
+     <strong>Jahr 10:</strong> ${r.vl[9].p} Pers. &nbsp;·&nbsp;
+     <strong>Ertragsfaktor J10:</strong> ${(r.vl[9].f*100).toFixed(0)}% &nbsp;·&nbsp;`+
+    (r.rj
+      ?`<span style="color:#c02020">⚠️ Raubbau ab Jahr ${r.rj}</span>`
+      :`<span style="color:#2a7a38">✓ Stabil über 10 Jahre</span>`);
+
+  // ── Nährstoffbilanz-Karten ──
+  const nak=[
+    {k:"N",v:r.bN,u:"kg N/ha·J",    n:"Stickstoff", g:-5,w:-20},
+    {k:"P",v:r.bP,u:"kg P₂O₅/ha·J", n:"Phosphor",   g:-2,w:-8},
+    {k:"K",v:r.bK,u:"kg K₂O/ha·J",  n:"Kalium",     g:-5,w:-15},
+    {k:"S",v:r.bS,u:"kg S/ha·J",     n:"Schwefel",   g:-1,w:-3},
+  ];
+  document.getElementById("nak-grid").innerHTML=nak.map(x=>`
+    <div class="nak" style="border-color:${ampel(x.v,x.g,x.w)};background:${ampelBg(x.v,x.g,x.w)}">
+      <div class="nak-val" style="color:${ampel(x.v,x.g,x.w)}">${x.v>0?"+":""}${x.v}</div>
+      <div class="nak-unit">${x.u}</div>
+      <div class="nak-name">${x.n}</div>
+    </div>`).join("");
+
+  // ── Balken ──
+  const bars=[{l:"N",v:r.bN,m:80},{l:"P₂O₅",v:r.bP,m:30},{l:"K₂O",v:r.bK,m:50},{l:"S",v:r.bS,m:15}];
+  document.getElementById("bar-wrap").innerHTML=bars.map(x=>`
+    <div class="bar-row">
+      <span class="bar-lbl">${x.l}</span>
+      <div class="bar-wrap">
+        <div class="bar-fill" style="width:${Math.min(100,Math.abs(x.v)/x.m*100)}%;background:${x.v>=0?"#2a7a38":"#c02020"}"></div>
+      </div>
+      <span class="bar-val" style="color:${x.v>=0?"#2a7a38":"#c02020"}">${x.v>0?"+":""}${x.v}</span>
+    </div>`).join("");
+
+  // ── Regal ──
+  const regal=document.getElementById("regal");
+  regal.innerHTML="";
+  Object.keys(r.men).forEach(p=>{
+    const P=PACK[p]; if(!P) return;
+    const m=r.men[p];
+    const cnt=(p==="leder"||p==="b12")?m:Math.round(m/(P.kg*1000));
+    if(cnt<=0) return;
+    const d=document.createElement("div");
+    d.className="packung";
+    d.title=P.l+": "+cnt.toLocaleString("de")+" Stück/Jahr";
+    d.innerHTML=`<span class="pack-ico">${P.ico}</span>
+      <span class="pack-cnt">${cnt.toLocaleString("de")}×</span>
+      <span class="pack-lbl">${P.l}</span>`;
+    regal.appendChild(d);
+  });
+  if(!regal.children.length) regal.innerHTML='<span style="color:#c02020;font-size:0.8rem">⚠️ Keine Produkte</span>';
+
+  document.getElementById("regal-vegan-info").classList.toggle("on",ST.vegan);
+
+  // ── Flächenwarnung ──
+  const flS=Object.values(ST.kul).reduce((a,b)=>a+b,0);
+  const flw=document.getElementById("flaechen-warn");
+  flw.style.color=Math.abs(flS-60)<3?"#2a7a38":"#c02020";
+  flw.textContent=`Gesamt: ${Math.round(flS)} ha `+(Math.abs(flS-60)<3?"✓":flS>60?"⚠️ über 60 ha":"⚠️ unter 55 ha");
+
+  // ── Verbote ──
+  document.getElementById("verbote-box").style.display=ST.vegan?"block":"none";
+
+  // ── Debug ──
+  document.getElementById("dbg-box").innerHTML=
+    `Protein: ${r._protKg} kg/J<br>via Protein: ${r._persP} Pers.<br>`+
+    `kcal: ${r._kcalMio} Mio/J<br>via kcal: ${r._persK} Pers.<br>`+
+    `Faktor 0.55 → ${r.pers} Pers.`;
+}
+
+function setKPI(id,val,g,w){
+  document.getElementById("kpi-"+id).className="kpi "+kpiClass(val,g,w);
+  document.getElementById("kv-"+id).textContent=
+    Number.isInteger(val)?val.toLocaleString("de"):val.toFixed(1);
+}
+
+// ══════════════════════════════════════════════════════
+// EVENT LISTENER
+// ══════════════════════════════════════════════════════
+function bindSlider(id,stKey,display,suffix){
+  document.getElementById(id).addEventListener("input",e=>{
+    ST[stKey]=parseInt(e.target.value);
+    document.getElementById(display).textContent=e.target.value+(suffix||"");
+    if((ST.oeko||ST.vegan)&&(stKey==="minN")){
+      ST.minN=0; document.getElementById("s-minN").value=0;
+      document.getElementById("v-minN").textContent="0 kg/ha";
+    }
+    updateAll();
+  });
+}
+
+document.getElementById("cb-vegan").addEventListener("change",e=>{
+  ST.vegan=e.target.checked;
+  document.getElementById("lbl-vegan").classList.toggle("on",ST.vegan);
+  if(ST.vegan){
+    ST.kuehe=0; ST.minN=0; ST.kul.rueben=0;
+    document.getElementById("s-kuehe").value=0;
+    document.getElementById("v-kuehe").textContent="0";
+    document.getElementById("s-minN").value=0;
+    document.getElementById("v-minN").textContent="0 kg/ha";
+    document.getElementById("ctrl-kuehe").classList.add("disabled");
+    document.getElementById("s-kuehe").disabled=true;
+  } else {
+    document.getElementById("ctrl-kuehe").classList.remove("disabled");
+    document.getElementById("s-kuehe").disabled=false;
+  }
+  buildKulturenSidebar();
+  updateAll();
+});
+
+document.getElementById("cb-oeko").addEventListener("change",e=>{
+  ST.oeko=e.target.checked;
+  document.getElementById("lbl-oeko").classList.toggle("on",ST.oeko);
+  if(ST.oeko){ ST.minN=0; document.getElementById("s-minN").value=0; document.getElementById("v-minN").textContent="0 kg/ha"; }
+  document.getElementById("ctrl-minN").classList.toggle("disabled",ST.oeko||ST.vegan);
+  document.getElementById("s-minN").disabled=ST.oeko||ST.vegan;
+  updateAll();
+});
+
+function showTab(id){
+  document.querySelectorAll(".tab-content").forEach(t=>t.classList.remove("on"));
+  document.querySelectorAll(".tab").forEach(t=>t.classList.remove("on"));
+  document.getElementById(id).classList.add("on");
+  document.getElementById("tab-"+id.slice(2)).classList.add("on");
+}
+
+function resetAll(){
+  ST=JSON.parse(JSON.stringify(DEF));
+  document.getElementById("s-kuehe").value=25;  document.getElementById("v-kuehe").textContent="25";
+  document.getElementById("s-milch").value=8000; document.getElementById("v-milch").textContent="8000 kg/Kuh";
+  document.getElementById("s-minN").value=80;   document.getElementById("v-minN").textContent="80 kg/ha";
+  document.getElementById("s-glg").value=100;   document.getElementById("v-glg").textContent="100%";
+  document.getElementById("s-bio").value=0;     document.getElementById("v-bio").textContent="0 t/J";
+  document.getElementById("cb-vegan").checked=false;
+  document.getElementById("cb-oeko").checked=false;
+  document.getElementById("lbl-vegan").classList.remove("on");
+  document.getElementById("lbl-oeko").classList.remove("on");
+  document.getElementById("ctrl-kuehe").classList.remove("disabled");
+  document.getElementById("s-kuehe").disabled=false;
+  document.getElementById("ctrl-minN").classList.remove("disabled");
+  document.getElementById("s-minN").disabled=false;
+  buildKulturenSidebar();
+  updateAll();
+}
+
+function toggleDbg(){
+  const d=document.getElementById("dbg-box");
+  d.classList.toggle("on");
+  document.querySelector(".dbg-toggle").textContent=
+    d.classList.contains("on")?"▲ Debug verbergen":"▼ Debug-Werte zeigen";
+}
+
+// ══════════════════════════════════════════════════════
+// START
+// ══════════════════════════════════════════════════════
+bindSlider("s-kuehe","kuehe","v-kuehe","");
+bindSlider("s-milch","milch","v-milch"," kg/Kuh");
+bindSlider("s-minN","minN","v-minN"," kg/ha");
+bindSlider("s-glg","glg","v-glg","%");
+bindSlider("s-bio","bio","v-bio"," t/J");
+
+buildKulturenSidebar();
+updateAll();
+</script>
+</body>
+</html>
